@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Generator Kartu Sertifikasi Guru - Kemenag RI</title>
+  <!-- Library untuk download kartu menjadi gambar PNG -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --kemenag-green: #006622;
+      --kemenag-dark: #004416;
+      --kemenag-gold: #e6b800;
+      --kemenag-yellow: #ffd700;
+      --text-dark: #111111;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Arial, sans-serif;
+    }
+
+    body {
+      background: #e9ecef;
+      color: #222;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    h1 {
+      font-size: 20px;
+      color: var(--kemenag-dark);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .workspace {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      max-width: 1100px;
+      width: 100%;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    /* Panel Form Input */
+    .form-panel {
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 400px;
+      border-top: 4px solid var(--kemenag-green);
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #333;
+    }
+
+    .form-group input[type="text"],
+    .form-group input[type="number"],
+    .form-group input[type="file"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+
+    .form-group input:focus {
+      outline: none;
+      border-color: var(--kemenag-green);
+    }
+
+    .btn-download {
+      width: 100%;
+      padding: 12px;
+      background: var(--kemenag-green);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      border: 2px solid var(--kemenag-gold);
+      border-radius: 6px;
+      cursor: pointer;
+      margin-top: 10px;
+      transition: background 0.2s;
+    }
+
+    .btn-download:hover {
+      background: var(--kemenag-dark);
+    }
+
+    /* Area Preview Kartu */
+    .preview-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .card-wrapper {
+      padding: 12px;
+      background: #d3d9de;
+      border-radius: 12px;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    /* Ukuran KTP Standar (85.6mm x 53.98mm -> rasio 1.5858:1)
+       Skala layar tajam: 514px x 324px */
+    #id-card {
+      width: 514px;
+      height: 324px;
+      background: #ffffff;
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
+      border: 2px solid var(--kemenag-dark);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Kontur Lengkungan Tegas Hijau & Emas */
+    .bg-curve-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 76px;
+      background: var(--kemenag-green);
+      border-bottom: 4px solid var(--kemenag-gold);
+      z-index: 1;
+    }
+
+    .bg-curve-accent {
+      position: absolute;
+      bottom: -45px;
+      left: -40px;
+      width: 340px;
+      height: 115px;
+      background: var(--kemenag-dark);
+      border-top: 5px solid var(--kemenag-gold);
+      border-radius: 0 100% 0 0;
+      z-index: 1;
+    }
+
+    .bg-curve-right {
+      position: absolute;
+      bottom: -30px;
+      right: -30px;
+      width: 170px;
+      height: 120px;
+      background: rgba(230, 184, 0, 0.16);
+      border-top: 3px solid var(--kemenag-gold);
+      border-left: 3px solid var(--kemenag-green);
+      border-radius: 100% 0 0 0;
+      z-index: 1;
+    }
+
+    /* HEADER */
+    .card-header {
+      position: relative;
+      z-index: 2;
+      height: 72px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #ffffff;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    /* Potong bagian transparan/kotak-kotak logo Kemenag menjadi segilima pas */
+    .logo-kemenag-crop {
+      width: 48px;
+      height: 48px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .logo-kemenag-crop img {
+      width: 132%;
+      height: 132%;
+      object-fit: cover;
+      clip-path: polygon(50% 1%, 98% 36%, 80% 97%, 20% 97%, 2% 36%);
+    }
+
+    .kemenag-title {
+      line-height: 1.15;
+    }
+
+    .kemenag-title .line1 {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      color: var(--kemenag-yellow);
+    }
+
+    .kemenag-title .line2 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #ffffff;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: right;
+    }
+
+    .cert-title .main {
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+    }
+
+    .cert-title .sub {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--kemenag-yellow);
+      margin-top: 2px;
+    }
+
+    .school-logo-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.92);
+      border: 1.5px solid var(--kemenag-gold);
+      display: none; /* Muncul hanya jika diupload */
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .school-logo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    /* BODY / ISI */
+    .card-body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      padding: 12px 16px 6px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .data-table {
+      flex: 1;
+      border-collapse: collapse;
+      margin-top: 4px;
+    }
+
+    .data-table td {
+      padding: 3.5px 2px;
+      font-size: 11.5px;
+      vertical-align: top;
+      color: var(--text-dark);
+    }
+
+    .data-table td.label {
+      width: 92px;
+      font-weight: 700;
+      color: var(--kemenag-dark);
+    }
+
+    .data-table td.colon {
+      width: 10px;
+      font-weight: 700;
+    }
+
+    .data-table td.value {
+      font-weight: 600;
+      color: #000000;
+    }
+
+    #out-nama {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    /* Pas Foto */
+    .photo-box {
+      width: 92px;
+      height: 118px;
+      border: 2.5px solid var(--kemenag-green);
+      outline: 1.5px solid var(--kemenag-gold);
+      border-radius: 6px;
+      background: #f1f3f5;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .photo-placeholder {
+      font-size: 10px;
+      color: #777;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    /* FOOTER */
+    .card-footer {
+      position: relative;
+      z-index: 2;
+      padding: 6px 16px 11px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    .nrg-box {
+      color: #ffffff;
+    }
+
+    .nrg-box .nrg-label {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--kemenag-yellow);
+      letter-spacing: 0.3px;
+    }
+
+    .nrg-box .nrg-value {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      margin-top: 1px;
+    }
+
+    .barcode-box {
+      background: #ffffff;
+      padding: 3px;
+      border: 1.5px solid var(--kemenag-green);
+      border-radius: 4px;
+      width: 58px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .barcode-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .note {
+      font-size: 11px;
+      color: #555;
+      text-align: center;
+      max-width: 514px;
+    }
+
+    @media (max-width: 560px) {
+      .card-wrapper {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Generator Kartu Sertifikasi Guru - Kemenag RI</h1>
+
+  <div class="workspace">
+    <!-- FORM INPUT -->
+    <div class="form-panel">
+      <div class="form-group">
+        <label>No. Sertifikat (Header Kanan)</label>
+        <input type="text" id="in-nosert" placeholder="Contoh: 2024/01234567" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>Logo Sekolah / Madrasah (Opsional)</label>
+        <input type="file" id="in-school-logo" accept="image/*" onchange="uploadSchoolLogo(event)">
+      </div>
+      <div class="form-group">
+        <label>Nama Lengkap</label>
+        <input type="text" id="in-nama" placeholder="Nama lengkap & gelar" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>NUPTK</label>
+        <input type="text" id="in-nuptk" placeholder="16 digit NUPTK" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>No. Peserta</label>
+        <input type="text" id="in-peserta" placeholder="Nomor Peserta PPG/PLPG" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>Tahun Lulus</label>
+        <input type="text" id="in-tahun" placeholder="Contoh: 2026" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>Bidang Studi</label>
+        <input type="text" id="in-bidang" placeholder="Contoh: Matematika" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>Nomor Registrasi Guru (NRG)</label>
+        <input type="text" id="in-nrg" placeholder="Contoh: 240123456789" oninput="updateCard()">
+      </div>
+      <div class="form-group">
+        <label>Upload Pas Foto</label>
+        <input type="file" id="in-foto" accept="image/*" onchange="uploadFoto(event)">
+      </div>
+
+      <button class="btn-download" onclick="downloadCard()">Download Kartu (PNG)</button>
+    </div>
+
+    <!-- PREVIEW KARTU -->
+    <div class="preview-panel">
+      <div class="card-wrapper">
+        <div id="id-card">
+          <!-- Elemen Latar Kontur Lengkungan Tegas -->
+          <div class="bg-curve-top"></div>
+          <div class="bg-curve-accent"></div>
+          <div class="bg-curve-right"></div>
+
+          <!-- HEADER -->
+          <div class="card-header">
+            <div class="header-left">
+              <div class="logo-kemenag-crop">
+                <img src="logo kemenag.png" alt="Logo Kemenag" id="img-kemenag">
+              </div>
+              <div class="kemenag-title">
+                <div class="line1">KEMENTERIAN AGAMA</div>
+                <div class="line2">REPUBLIK INDONESIA</div>
+              </div>
+            </div>
+
+            <div class="header-right">
+              <div class="cert-title">
+                <div class="main">KARTU SERTIFIKASI GURU</div>
+                <div class="sub">No. Sertifikat: <span id="out-nosert">-</span></div>
+              </div>
+              <div class="school-logo-box" id="school-logo-wrap">
+                <img id="out-school-logo" src="" alt="Logo Sekolah">
+              </div>
+            </div>
+          </div>
+
+          <!-- ISI -->
+          <div class="card-body">
+            <table class="data-table">
+              <tr>
+                <td class="label">Nama</td>
+                <td class="colon">:</td>
+                <td class="value" id="out-nama">-</td>
+              </tr>
+              <tr>
+                <td class="label">NUPTK</td>
+                <td class="colon">:</td>
+                <td class="value" id="out-nuptk">-</td>
+              </tr>
+              <tr>
+                <td class="label">No. Peserta</td>
+                <td class="colon">:</td>
+                <td class="value" id="out-peserta">-</td>
+              </tr>
+              <tr>
+                <td class="label">Tahun Lulus</td>
+                <td class="colon">:</td>
+                <td class="value" id="out-tahun">-</td>
+              </tr>
+              <tr>
+                <td class="label">Bidang Studi</td>
+                <td class="colon">:</td>
+                <td class="value" id="out-bidang">-</td>
+              </tr>
+            </table>
+
+            <div class="photo-box">
+              <span class="photo-placeholder" id="photo-text">PAS<br>FOTO</span>
+              <img id="out-foto" src="" alt="Pas Foto" style="display: none;">
+            </div>
+          </div>
+
+          <!-- FOOTER -->
+          <div class="card-footer">
+            <div class="nrg-box">
+              <div class="nrg-label">Nomor Registrasi Guru (NRG)</div>
+              <div class="nrg-value" id="out-nrg">-</div>
+            </div>
+
+            <div class="barcode-box">
+              <img src="qrcode_drive.google.com.png" alt="Barcode" id="img-barcode">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="note">
+        Ukuran cetak standar KTP (85,6 × 53,98 mm). Pastikan file <b>logo kemenag.png</b> dan <b>qrcode_drive.google.com.png</b> berada satu folder dengan <b>index.html</b> di repositori GitHub Anda.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    function updateCard() {
+      document.getElementById('out-nosert').textContent = document.getElementById('in-nosert').value || '-';
+      document.getElementById('out-nama').textContent = document.getElementById('in-nama').value || '-';
+      document.getElementById('out-nuptk').textContent = document.getElementById('in-nuptk').value || '-';
+      document.getElementById('out-peserta').textContent = document.getElementById('in-peserta').value || '-';
+      document.getElementById('out-tahun').textContent = document.getElementById('in-tahun').value || '-';
+      document.getElementById('out-bidang').textContent = document.getElementById('in-bidang').value || '-';
+      document.getElementById('out-nrg').textContent = document.getElementById('in-nrg').value || '-';
+    }
+
+    function uploadFoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = document.getElementById('out-foto');
+        img.src = e.target.result;
+        img.style.display = 'block';
+        document.getElementById('photo-text').style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function uploadSchoolLogo(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = document.getElementById('out-school-logo');
+        img.src = e.target.result;
+        document.getElementById('school-logo-wrap').style.display = 'flex';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function downloadCard() {
+      const card = document.getElementById('id-card');
+      html2canvas(card, {
+        scale: 3, // Resolusi tinggi agar tajam saat dicetak
+        useCORS: true,
+        backgroundColor: null
+      }).then(canvas => {
+        const link = document.createElement('a');
+        const nama = (document.getElementById('in-nama').value || 'guru').replace(/\s+/g, '_');
+        link.download = 'Kartu_Sertifikasi_' + nama + '.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      });
+    }
+  </script>
+
+</body>
+</html>
